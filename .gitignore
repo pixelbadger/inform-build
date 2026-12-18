@@ -1,0 +1,25 @@
+# The Inform toolchain: upstream checkouts fetched and built by
+# scripts/bootstrap-toolchain.sh (make toolchain).
+/inform/
+/inweb/
+/intest/
+*.log
+
+# Build output.
+/build/
+*.ulx
+*.glksave
+/ansiglk/obj/
+/ansiglk/libansiglk.a
+/ansiglk/glulxe-ansi
+*.o
+__pycache__/
+
+# Files Inform 7 generates inside each project. The materials folders hold
+# only release output and the generated Brass Halls extension.
+/projects/*.inform/Build/
+/projects/*.inform/Index/
+/projects/*.inform/manifest.plist
+/projects/*.inform/Metadata.iFiction
+/projects/*.inform/Release.blurb
+/projects/*.materials/
