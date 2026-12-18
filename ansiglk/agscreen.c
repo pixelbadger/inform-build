@@ -4,6 +4,11 @@
    framebuffer that is diffed against what the terminal already shows and
    written out as truecolor SGR inside a synchronized update, and
    decoding of keyboard escape sequences into Glk keycodes.
+
+   Built with Emscripten (__EMSCRIPTEN__), the tty is replaced by a
+   JavaScript terminal: output goes to Module.agWrite, the size comes from
+   Module.agCols/agRows, and waiting for input is an asynchronous call to
+   Module.agWaitInput (which needs -sASYNCIFY). See web/app.js.
 */
 
 #define _DEFAULT_SOURCE
@@ -21,11 +26,35 @@
 #include "glk.h"
 #include "ansiglk.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+/* Bytes to the terminal. Copied, because the terminal may parse later. */
+EM_JS(void, js_term_write, (const char *s, int n), {
+    Module.agWrite(HEAPU8.slice(s, s + n));
+});
+EM_JS(int, js_term_cols, (void), { return Module.agCols(); });
+EM_JS(int, js_term_rows, (void), { return Module.agRows(); });
+/* Wait up to timeout_ms (-1: forever). Resolves to 1 when input is
+   queued, 2 on resize, 0 on timeout. */
+EM_ASYNC_JS(int, js_wait_input, (int timeout_ms), {
+    return await Module.agWaitInput(timeout_ms);
+});
+/* Move up to max queued input bytes into buf; returns the count. */
+EM_JS(int, js_read_input, (unsigned char *buf, int max), {
+    var bytes = Module.agTakeInput(max);
+    HEAPU8.set(bytes, buf);
+    return bytes.length;
+});
+#endif
+
 int gli_scr_w = 80;
 int gli_scr_h = 24;
 volatile int gli_resized = FALSE;
 
+#ifndef __EMSCRIPTEN__
 static struct termios orig_tio;
+#endif
 static volatile sig_atomic_t tty_active = FALSE;
 static int sigpipe_fds[2] = { -1, -1 };
 
@@ -59,6 +88,12 @@ static void out_str(const char *s)
 
 static void write_all(int fd, const char *s, size_t n)
 {
+#ifdef __EMSCRIPTEN__
+    (void)fd;
+    if (n)
+        js_term_write(s, (int)n);
+    return;
+#endif
     while (n) {
         ssize_t r = write(fd, s, n);
         if (r < 0) {
@@ -117,17 +152,21 @@ static void raw_restore(void)
         return;
     tty_active = FALSE;
     write_all(1, restore_seq, strlen(restore_seq));
+#ifndef __EMSCRIPTEN__
     tcsetattr(0, TCSANOW, &orig_tio);
+#endif
 }
 
 static void raw_enter(void)
 {
+#ifndef __EMSCRIPTEN__
     struct termios raw = orig_tio;
     raw.c_iflag &= ~(IXON | ICRNL | INLCR | IGNCR | ISTRIP | BRKINT | PARMRK);
     raw.c_lflag &= ~(ICANON | ECHO | IEXTEN);
     raw.c_cc[VMIN] = 1;
     raw.c_cc[VTIME] = 0;
     tcsetattr(0, TCSANOW, &raw);
+#endif
     tty_active = TRUE;
     const char *enter = "\033[?1049h\033[?7l\033[?25l\033[0m\033[H\033[2J";
     write_all(1, enter, strlen(enter));
@@ -176,6 +215,11 @@ static void on_cont(int sig)
 
 int gli_term_init(void)
 {
+#ifdef __EMSCRIPTEN__
+    gli_scr_measure();
+    raw_enter();
+    return TRUE;
+#else
     struct sigaction sa;
     int sigs[] = { SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGSEGV, SIGABRT,
         SIGBUS, SIGFPE, SIGILL, 0 };
@@ -206,6 +250,7 @@ int gli_term_init(void)
     gli_scr_measure();
     raw_enter();
     return TRUE;
+#endif
 }
 
 void gli_term_restore(void)
@@ -217,11 +262,19 @@ void gli_term_restore(void)
 
 void gli_scr_measure(void)
 {
+#ifdef __EMSCRIPTEN__
+    int c = js_term_cols(), r = js_term_rows();
+    if (c > 0 && r > 0) {
+        gli_scr_w = c;
+        gli_scr_h = r;
+    }
+#else
     struct winsize ws;
     if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 && ws.ws_row > 0) {
         gli_scr_w = ws.ws_col;
         gli_scr_h = ws.ws_row;
     }
+#endif
     if (gli_scr_w < 10)
         gli_scr_w = 10;
     if (gli_scr_h < 3)
@@ -382,6 +435,19 @@ static void ibuf_drop(int n)
    read, 0 on timeout, -1 on EOF, 2 if woken by a signal. */
 static int fill_input(int timeout_ms)
 {
+#ifdef __EMSCRIPTEN__
+    int r = js_wait_input(timeout_ms);
+    if (r == 2) {
+        gli_resized = TRUE;
+        return 2;
+    }
+    if (r == 1) {
+        int n = js_read_input(ibuf + ilen, (int)sizeof(ibuf) - ilen);
+        ilen += n;
+        return n > 0 ? 1 : 0;
+    }
+    return 0;
+#else
     fd_set rfds;
     struct timeval tv, *tvp = NULL;
     int maxfd = 0, r;
@@ -418,6 +484,7 @@ static int fill_input(int timeout_ms)
         return 1;
     }
     return 2;
+#endif
 }
 
 static glui32 csi_tilde(int n)

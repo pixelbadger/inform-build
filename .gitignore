@@ -23,3 +23,9 @@ __pycache__/
 /projects/*.inform/Metadata.iFiction
 /projects/*.inform/Release.blurb
 /projects/*.materials/
+
+# The web front end's npm packages (copied into build/site by make site).
+/web/node_modules/
+/ansiglk/obj-web/
+/ansiglk/glulxe-ansi.mjs
+/ansiglk/glulxe-ansi.wasm

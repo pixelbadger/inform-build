@@ -1,0 +1,66 @@
+# Build the games and the web version, test them, and publish build/site
+# to GitHub Pages.
+name: Build and deploy the web version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the Inform toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            inweb
+            intest
+            inform
+          key: inform-toolchain-${{ runner.os }}-${{ hashFiles('scripts/bootstrap-toolchain.sh') }}
+
+      - name: Build the Inform toolchain
+        run: make toolchain
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the games and the site
+        run: make site
+
+      - name: Terminal smoke test
+        run: make test
+
+      - name: Browser smoke test
+        run: CHROME="$(command -v google-chrome || command -v chromium)" node scripts/browser-test.mjs
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inform on a truecolor terminal</title>
+<meta name="description" content="Inform 7 games drawing pixel graphics in a terminal: Boing, Invaders and the Brass Halls raycaster, running in a WebAssembly Glulx interpreter.">
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Inform on a truecolor terminal</h1>
+  <nav id="stories" aria-label="Stories"></nav>
+  <div class="tools">
+    <button id="smaller" title="Smaller text (more pixels)" aria-label="Smaller text">A−</button>
+    <button id="bigger" title="Bigger text (fewer pixels)" aria-label="Bigger text">A+</button>
+    <button id="restart" title="Restart the story">Restart</button>
+    <a href="https://github.com/pixelbadger/inform-build" title="Source on GitHub">Source</a>
+  </div>
+</header>
+<main>
+  <div id="terminal" aria-label="Game terminal"></div>
+  <div id="overlay" hidden>
+    <div class="panel">
+      <p id="overlay-text"></p>
+      <button id="overlay-button" hidden>Play again</button>
+    </div>
+  </div>
+</main>
+<footer id="hint"></footer>
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+<script src="vendor/addon-webgl.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

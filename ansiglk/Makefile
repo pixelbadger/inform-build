@@ -1,5 +1,9 @@
 # AnsiGlk: a truecolor ANSI terminal Glk library, plus a Glulxe built on it.
 # Object files go in obj/; the outputs are libansiglk.a and glulxe-ansi.
+#
+# make web builds the same interpreter for the browser with Emscripten
+# (objects in obj-web/): glulxe-ansi.mjs and glulxe-ansi.wasm, an ES module
+# whose terminal is supplied by JavaScript (see ../web/app.js).
 
 CC = cc
 CFLAGS = -O2 -g -Wall -Wno-unused-function
@@ -45,7 +49,34 @@ $(GLULXE_SRC)/%.c:
 obj obj/glulxe:
 	mkdir -p $@
 
-clean:
-	rm -rf obj $(LIB) glulxe-ansi glulxe-obj *.o
+# ---- WebAssembly build ----
 
-.PHONY: all clean
+EMCC = emcc
+WEB_CFLAGS = -O3 -Wall -Wno-unused-function
+WEB_LDFLAGS = -O3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createGlulxe \
+  -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sENVIRONMENT=web,node \
+  -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,addRunDependency,removeRunDependency -lidbfs.js
+WEB_LIB_OBJS = $(addprefix obj-web/,$(LIB_SRCS:.c=.o))
+WEB_GLULXE_OBJS = $(addprefix obj-web/glulxe/,$(GLULXE_SRCS:.c=.o))
+
+web: glulxe-ansi.mjs
+
+glulxe-ansi.mjs: $(WEB_GLULXE_OBJS) $(WEB_LIB_OBJS)
+	$(EMCC) $(WEB_LDFLAGS) -o $@ $(WEB_GLULXE_OBJS) $(WEB_LIB_OBJS)
+
+obj-web/%.o: %.c $(HEADERS) | obj-web
+	$(EMCC) $(WEB_CFLAGS) -c -o $@ $<
+obj-web/cgunicod.o: cgunigen.c
+
+obj-web/glulxe/%.o: $(GLULXE_SRC)/%.c $(HEADERS) | obj-web/glulxe
+	$(EMCC) -O3 -Wno-unused -DOS_UNIX -I. -c -o $@ $<
+
+obj-web obj-web/glulxe:
+	mkdir -p $@
+
+clean:
+	rm -rf obj obj-web $(LIB) glulxe-ansi glulxe-obj *.o \
+	  glulxe-ansi.mjs glulxe-ansi.wasm
+
+.PHONY: all web clean

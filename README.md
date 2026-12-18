@@ -3,6 +3,9 @@
 Inform 7 games that draw pixel graphics in the terminal, and the interpreter
 that makes it possible.
 
+**Play it in the browser: https://pixelbadger.github.io/inform-build/**
+(the same interpreter compiled to WebAssembly, in xterm.js).
+
 - **AnsiGlk** (`ansiglk/`): a Glk library that renders to a truecolor ANSI
   terminal, and `glulxe-ansi`, the Glulxe interpreter built on it. It
   supports the Gargoyle text colour extension, so a game can give every
@@ -41,7 +44,25 @@ the inform checkout.
 | `make interpreter` | build `ansiglk/glulxe-ansi` |
 | `make games` | build `build/Boing.ulx` and `build/GlkProbe.ulx` |
 | `make test` | run `scripts/smoke-test.sh` |
+| `make site` | build the web version into `build/site` |
+| `make serve` | build the site and serve it on http://localhost:8000 |
 | `make clean` | remove build output (keeps the toolchain) |
+
+## The web version
+
+`make site` compiles `glulxe-ansi` to WebAssembly with
+[Emscripten](https://emscripten.org) (put `emcc` on your PATH first, for
+example with `source ~/emsdk/emsdk_env.sh`) and puts it, the story files and
+[xterm.js](https://xtermjs.org) (installed with npm) into `build/site`. Only
+AnsiGlk's terminal layer differs: in the browser, output goes to xterm.js and
+waiting for a key is an asynchronous JavaScript call (Emscripten's Asyncify).
+Save files are kept in the browser's IndexedDB.
+
+`scripts/browser-test.mjs` plays the games in headless Chrome
+(`CHROME=/path/to/chrome node scripts/browser-test.mjs`), and
+`ansiglk/tools/webrun.mjs` runs the WebAssembly build under Node with a
+scripted terminal. Every push to `main` builds, tests and publishes the site
+to GitHub Pages (`.github/workflows/pages.yml`).
 
 To compile any other Inform 7 project with the same toolchain:
 
@@ -69,11 +90,12 @@ autorepeat.
     projects/Boing.inform/   the Amiga story
     projects/brass-halls/    Brass Halls source, floor maps, extension builder
     projects/GlkProbe.inform/
-    scripts/                 bootstrap, Inform compile wrapper, smoke test
+    scripts/                 bootstrap, Inform compile wrapper, smoke tests
+    web/                     the browser front end (xterm.js)
 
 ## Licences
 
 AnsiGlk contains code from CheapGlk by Andrew Plotkin, under the MIT licence
 in `ansiglk/LICENSE`; `glulxe-ansi` links Glulxe, also by Andrew Plotkin
-under the MIT licence. The Inform toolchain is under the Artistic License
+under the MIT licence. The web version bundles xterm.js (MIT licence). The Inform toolchain is under the Artistic License
 2.0 and is fetched, not included.

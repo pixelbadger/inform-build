@@ -8,6 +8,9 @@
 #   make games        build build/*.ulx
 #   make test         smoke-test the games in a pseudo-terminal
 #   make play         play the Amiga story (Boing, Invaders, Brass Halls)
+#   make site         build the web version into build/site (needs
+#                     Emscripten's emcc on PATH, and npm)
+#   make serve        build the site and serve it on http://localhost:8000
 #   make clean        remove build output (keeps the toolchain checkouts)
 
 PYTHON = python3
@@ -54,6 +57,31 @@ $(BUILD)/GlkProbe.ulx: projects/GlkProbe.inform/Source/story.ni | toolchain $(BU
 test: all
 	scripts/smoke-test.sh
 
+# ---- The web version ----
+
+SITE = $(BUILD)/site
+XTERM = web/node_modules/@xterm
+
+web/node_modules/.package-lock.json: web/package.json
+	cd web && npm install --no-audit --no-fund
+	touch $@
+
+site: games web/node_modules/.package-lock.json | $(GLULXE_SRC)/glulxe.h
+	$(MAKE) -C ansiglk web
+	rm -rf $(SITE)
+	mkdir -p $(SITE)/vendor $(SITE)/stories
+	cp web/index.html web/style.css web/app.js $(SITE)/
+	cp ansiglk/glulxe-ansi.mjs ansiglk/glulxe-ansi.wasm $(SITE)/
+	cp $(GAMES) $(SITE)/stories/
+	cp $(XTERM)/xterm/lib/xterm.js $(XTERM)/xterm/css/xterm.css \
+	  $(XTERM)/addon-fit/lib/addon-fit.js $(XTERM)/addon-webgl/lib/addon-webgl.js \
+	  $(SITE)/vendor/
+	touch $(SITE)/.nojekyll
+	@echo "Site ready in $(SITE)"
+
+serve: site
+	cd $(SITE) && $(PYTHON) -m http.server 8000
+
 play: all
 	$(INTERP) $(BUILD)/Boing.ulx
 
@@ -64,4 +92,4 @@ clean:
 	  projects/*.inform/Release.blurb
 	$(MAKE) -C ansiglk clean
 
-.PHONY: all toolchain interpreter games test play clean
+.PHONY: all toolchain interpreter games test play site serve clean
